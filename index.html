@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>传讯 · 字卡聊天</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f5f3ef;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 480px;
+    height: 100vh;
+    max-height: 820px;
+    background: #fffdf9;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 40px rgba(0,0,0,.08);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  header {
+    padding: 16px 20px;
+    border-bottom: 1px solid #eee8df;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fffdf9;
+  }
+  header h1 { font-size: 17px; font-weight: 600; color: #3d3a35; letter-spacing: 1px; }
+  header button {
+    font-size: 12px;
+    padding: 6px 12px;
+    border: 1px solid #ddd5c9;
+    background: transparent;
+    border-radius: 20px;
+    color: #8a8378;
+    cursor: pointer;
+  }
+  header button:hover { background: #f5f0e8; }
+
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scroll-behavior: smooth;
+  }
+  .msg {
+    max-width: 78%;
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-size: 15px;
+    line-height: 1.6;
+    word-break: break-word;
+    animation: fadeIn .25s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .msg.me {
+    align-self: flex-end;
+    background: #d9e8d4;
+    color: #2f3a2c;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.them {
+    align-self: flex-start;
+    background: #f1ece4;
+    color: #3d3a35;
+    border-bottom-left-radius: 4px;
+  }
+  .msg.sys {
+    align-self: center;
+    background: transparent;
+    color: #b0a89c;
+    font-size: 12px;
+    padding: 4px;
+  }
+  .empty {
+    margin: auto;
+    text-align: center;
+    color: #b0a89c;
+    font-size: 14px;
+    line-height: 2;
+  }
+
+  .input-area {
+    padding: 12px 16px 16px;
+    border-top: 1px solid #eee8df;
+    display: flex;
+    gap: 10px;
+    background: #fffdf9;
+  }
+  #input {
+    flex: 1;
+    resize: none;
+    border: 1px solid #e3dcd1;
+    border-radius: 22px;
+    padding: 11px 16px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    background: #faf7f2;
+    max-height: 120px;
+    line-height: 1.5;
+  }
+  #input:focus { border-color: #c9bfae; background: #fff; }
+  #send {
+    width: 46px;
+    height: 46px;
+    border: none;
+    border-radius: 50%;
+    background: #8aa87c;
+    color: #fff;
+    font-size: 20px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background .2s;
+  }
+  #send:hover { background: #78996a; }
+  #send:disabled { background: #ccc; cursor: not-allowed; }
+
+  .modal-mask {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.3);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: #fffdf9;
+    width: 90%;
+    max-width: 400px;
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal h3 { font-size: 15px; color: #3d3a35; }
+  .modal textarea {
+    height: 180px;
+    resize: vertical;
+    border: 1px solid #e3dcd1;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.7;
+    outline: none;
+  }
+  .modal .hint { font-size: 12px; color: #a89f92; line-height: 1.6; }
+  .modal .row { display: flex; gap: 10px; justify-content: flex-end; }
+  .modal button {
+    padding: 8px 18px;
+    border-radius: 18px;
+    border: 1px solid #ddd5c9;
+    background: transparent;
+    color: #8a8378;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .modal button.primary { background: #8aa87c; border-color: #8aa87c; color: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>传讯</h1>
+    <button id="btnCards">字卡管理</button>
+  </header>
+
+  <div id="chat"></div>
+
+  <div class="input-area">
+    <textarea id="input" rows="1" placeholder="说点什么……"></textarea>
+    <button id="send">↑</button>
+  </div>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <h3>字卡库（每行一张卡）</h3>
+    <textarea id="cardsText"></textarea>
+    <div class="hint">发送消息后，会从下方字卡中随机抽一张作为回复。修改后点保存生效。</div>
+    <div class="row">
+      <button id="btnCancel">取消</button>
+      <button id="btnSave" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const KEY_CARDS = "cx_cards";
+  const KEY_MSGS  = "cx_messages";
+
+  const DEFAULT_CARDS = [
+    "我在。",
+    "嗯，我听着呢。",
+    "今天过得怎么样？",
+    "有些话不用急着说出口。",
+    "我好像能懂你的意思。",
+    "先深呼吸一下。",
+    "没关系，慢慢来。",
+    "你刚才说的，我记住了。",
+    "要不要喝点水，休息一下？",
+    "我一直都在这里。"
+  ];
+
+  const chatEl   = document.getElementById("chat");
+  const inputEl  = document.getElementById("input");
+  const sendBtn  = document.getElementById("send");
+  const modalMask= document.getElementById("modalMask");
+  const cardsText= document.getElementById("cardsText");
+
+  // ---------- 存储 ----------
+  function loadCards() {
+    try {
+      const raw = localStorage.getItem(KEY_CARDS);
+      if (!raw) return DEFAULT_CARDS.slice();
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) && arr.length ? arr : DEFAULT_CARDS.slice();
+    } catch { return DEFAULT_CARDS.slice(); }
+  }
+  function saveCards(arr) {
+    localStorage.setItem(KEY_CARDS, JSON.stringify(arr));
+  }
+  function loadMsgs() {
+    try {
+      const raw = localStorage.getItem(KEY_MSGS);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+  function saveMsgs(arr) {
+    localStorage.setItem(KEY_MSGS, JSON.stringify(arr));
+  }
+
+  let cards = loadCards();
+  let messages = loadMsgs();
+
+  // ---------- 渲染 ----------
+  function render() {
+    chatEl.innerHTML = "";
+    if (!messages.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.innerHTML = "这里很安静。<br>说点什么，字卡会回应你。";
+      chatEl.appendChild(empty);
+      return;
+    }
+    messages.forEach(m => {
+      const div = document.createElement("div");
+      div.className = "msg " + (m.role === "me" ? "me" : m.role === "sys" ? "sys" : "them");
+      div.textContent = m.text;
+      chatEl.appendChild(div);
+    });
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function pushMessage(role, text) {
+    messages.push({ role, text, t: Date.now() });
+    saveMsgs(messages);
+    render();
+  }
+
+  // ---------- 字卡抽取 ----------
+  function pickCard() {
+    if (!cards.length) return "……（字卡库是空的）";
+    return cards[Math.floor(Math.random() * cards.length)];
+  }
+
+  // ---------- 发送 ----------
+  let replying = false;
+  function send() {
+    const text = inputEl.value.trim();
+    if (!text || replying) return;
+
+    inputEl.value = "";
+    inputEl.style.height = "auto";
+    pushMessage("me", text);
+
+    replying = true;
+    sendBtn.disabled = true;
+
+    // 模拟“对方正在想”的延迟，让节奏自然一点
+    const delay = 500 + Math.random() * 900;
+    setTimeout(() => {
+      pushMessage("them", pickCard());
+      replying = false;
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }, delay);
+  }
+
+  // ---------- 事件 ----------
+  sendBtn.addEventListener("click", send);
+
+  inputEl.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  });
+
+  inputEl.addEventListener("input", () => {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + "px";
+  });
+
+  // 字卡管理弹窗
+  document.getElementById("btnCards").addEventListener("click", () => {
+    cardsText.value = cards.join("\n");
+    modalMask.classList.add("show");
+  });
+  document.getElementById("btnCancel").addEventListener("click", () => {
+    modalMask.classList.remove("show");
+  });
+  document.getElementById("btnSave").addEventListener("click", () => {
+    const arr = cardsText.value
+      .split("\n")
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (!arr.length) {
+      alert("至少保留一张字卡");
+      return;
+    }
+    cards = arr;
+    saveCards(cards);
+    modalMask.classList.remove("show");
+    pushMessage("sys", "字卡库已更新，共 " + cards.length + " 张");
+  });
+  modalMask.addEventListener("click", e => {
+    if (e.target === modalMask) modalMask.classList.remove("show");
+  });
+
+  // ---------- 启动 ----------
+  render();
+  inputEl.focus();
+})();
+</script>
+</body>
+</html>
